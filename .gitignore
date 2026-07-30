@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+coverage/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+firebase-service-account.json
+*.pem
+.secrets
+
+# Logs / OS / IDE
+logs/
+*.log
+.idea/
+.vscode/
+.DS_Store
+
+# Docker volumes
+mongo_data/
