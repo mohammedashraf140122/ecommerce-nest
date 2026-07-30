@@ -49,6 +49,18 @@ export class User {
   @Prop({ default: true })
   isActive: boolean;
 
+  @Prop({ default: false })
+  emailVerified: boolean;
+
+  @Prop({ type: String, default: null })
+  emailVerifyToken?: string | null;
+
+  @Prop({ type: String, default: null })
+  passwordResetToken?: string | null;
+
+  @Prop({ type: Date, default: null })
+  passwordResetExpires?: Date | null;
+
   @Prop({ type: String, default: null })
   refreshTokenHash?: string | null;
 }

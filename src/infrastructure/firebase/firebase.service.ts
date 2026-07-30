@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync, readFileSync } from 'fs';
+import { isAbsolute, resolve } from 'path';
 import * as admin from 'firebase-admin';
 
 @Injectable()
@@ -11,10 +12,16 @@ export class FirebaseService implements OnModuleInit {
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit() {
-    const path = this.config.get<string>('FIREBASE_SERVICE_ACCOUNT_PATH');
-    if (!path || !existsSync(path)) {
+    const configured =
+      this.config.get<string>('FIREBASE_SERVICE_ACCOUNT_PATH') ||
+      './firebase-service-account.json';
+    const path = isAbsolute(configured)
+      ? configured
+      : resolve(process.cwd(), configured);
+
+    if (!existsSync(path)) {
       this.logger.warn(
-        'Firebase service account not found — FCM disabled until you add the JSON file',
+        `Firebase service account not found at ${path} — FCM disabled`,
       );
       return;
     }
@@ -27,7 +34,9 @@ export class FirebaseService implements OnModuleInit {
         });
       }
       this.ready = true;
-      this.logger.log('Firebase Admin initialized');
+      this.logger.log(
+        `Firebase Admin initialized (project: ${cred.project_id || 'unknown'})`,
+      );
     } catch (err) {
       this.logger.error(`Failed to init Firebase: ${(err as Error).message}`);
     }
@@ -45,13 +54,22 @@ export class FirebaseService implements OnModuleInit {
   ): Promise<boolean> {
     if (!this.ready || !tokens.length) return false;
 
+    const stringData = Object.fromEntries(
+      Object.entries(data).map(([k, v]) => [k, String(v ?? '')]),
+    );
+
     try {
-      await admin.messaging().sendEachForMulticast({
-        tokens,
+      const result = await admin.messaging().sendEachForMulticast({
+        tokens: [...new Set(tokens.filter(Boolean))],
         notification: { title, body },
-        data,
+        data: stringData,
       });
-      return true;
+      if (result.failureCount > 0) {
+        this.logger.warn(
+          `FCM partial failure: ${result.failureCount}/${tokens.length}`,
+        );
+      }
+      return result.successCount > 0;
     } catch (err) {
       this.logger.warn(`FCM send failed: ${(err as Error).message}`);
       return false;

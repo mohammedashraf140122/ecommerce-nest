@@ -1,6 +1,8 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -8,7 +10,9 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { UserRole, SellerStatus } from '../../common/enums';
+import { MailService } from '../../infrastructure/mail/mail.service';
 import { User } from '../users/user.schema';
 import { Seller } from '../sellers/seller.schema';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
@@ -22,26 +26,38 @@ export class AuthService {
     @InjectModel(Seller.name) private readonly sellerModel: Model<Seller>,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   async registerCustomer(dto: RegisterCustomerDto) {
     await this.ensureEmailFree(dto.email);
+    const emailVerifyToken = randomBytes(24).toString('hex');
     const user = await this.userModel.create({
       email: dto.email.toLowerCase(),
       name: dto.name,
       passwordHash: await bcrypt.hash(dto.password, 10),
       role: UserRole.CUSTOMER,
+      emailVerifyToken,
+      emailVerified: false,
     });
+    await this.mail.send(
+      user.email,
+      'Verify your email',
+      `Your verification token: ${emailVerifyToken}`,
+    );
     return this.issueTokens(user);
   }
 
   async registerSeller(dto: RegisterSellerDto) {
     await this.ensureEmailFree(dto.email);
+    const emailVerifyToken = randomBytes(24).toString('hex');
     const user = await this.userModel.create({
       email: dto.email.toLowerCase(),
       name: dto.name,
       passwordHash: await bcrypt.hash(dto.password, 10),
       role: UserRole.SELLER,
+      emailVerifyToken,
+      emailVerified: false,
     });
     const seller = await this.sellerModel.create({
       userId: user._id,
@@ -51,6 +67,11 @@ export class AuthService {
     });
     user.sellerId = seller._id;
     await user.save();
+    await this.mail.send(
+      user.email,
+      'Verify your email',
+      `Your verification token: ${emailVerifyToken}`,
+    );
     return {
       ...(await this.issueTokens(user)),
       sellerStatus: seller.status,
@@ -71,9 +92,7 @@ export class AuthService {
     if (user.role === UserRole.SELLER) {
       const seller = await this.sellerModel.findById(user.sellerId);
       if (!seller || seller.status !== SellerStatus.APPROVED) {
-        throw new UnauthorizedException(
-          'Seller account is not approved yet',
-        );
+        throw new UnauthorizedException('Seller account is not approved yet');
       }
     }
     return this.issueTokens(user);
@@ -85,9 +104,7 @@ export class AuthService {
         secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
       const user = await this.userModel.findById(payload.sub);
-      if (!user?.refreshTokenHash) {
-        throw new UnauthorizedException();
-      }
+      if (!user?.refreshTokenHash) throw new UnauthorizedException();
       const ok = await bcrypt.compare(refreshToken, user.refreshTokenHash);
       if (!ok) throw new UnauthorizedException();
       return this.issueTokens(user);
@@ -97,16 +114,52 @@ export class AuthService {
   }
 
   async logout(userId: string) {
-    await this.userModel.findByIdAndUpdate(userId, {
-      refreshTokenHash: null,
-    });
+    await this.userModel.findByIdAndUpdate(userId, { refreshTokenHash: null });
     return { success: true };
   }
 
-  private async ensureEmailFree(email: string) {
-    const exists = await this.userModel.exists({
-      email: email.toLowerCase(),
+  async forgotPassword(email: string) {
+    const user = await this.userModel.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      return { message: 'If the email exists, a reset token was sent' };
+    }
+    const passwordResetToken = randomBytes(24).toString('hex');
+    user.passwordResetToken = passwordResetToken;
+    user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000);
+    await user.save();
+    await this.mail.send(
+      user.email,
+      'Password reset',
+      `Your reset token: ${passwordResetToken}`,
+    );
+    return { message: 'If the email exists, a reset token was sent' };
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const user = await this.userModel.findOne({
+      passwordResetToken: token,
+      passwordResetExpires: { $gt: new Date() },
     });
+    if (!user) throw new BadRequestException('Invalid or expired reset token');
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.passwordResetToken = null;
+    user.passwordResetExpires = null;
+    user.refreshTokenHash = null;
+    await user.save();
+    return { message: 'Password updated' };
+  }
+
+  async verifyEmail(token: string) {
+    const user = await this.userModel.findOne({ emailVerifyToken: token });
+    if (!user) throw new NotFoundException('Invalid verification token');
+    user.emailVerified = true;
+    user.emailVerifyToken = null;
+    await user.save();
+    return { message: 'Email verified' };
+  }
+
+  private async ensureEmailFree(email: string) {
+    const exists = await this.userModel.exists({ email: email.toLowerCase() });
     if (exists) throw new ConflictException('Email already registered');
   }
 
@@ -139,6 +192,7 @@ export class AuthService {
         name: user.name,
         role: user.role,
         sellerId: user.sellerId?.toString() ?? null,
+        emailVerified: !!user.emailVerified,
       },
     };
   }

@@ -7,8 +7,11 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import {
   IsArray,
   IsNumber,
@@ -17,8 +20,12 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+import { randomUUID } from 'crypto';
 import { AuthUser, CurrentUser, Public, Roles } from '../../common/decorators';
 import { UserRole } from '../../common/enums';
+import { PaginationQueryDto } from '../../common/pagination';
 import { ProductsService } from './products.service';
 
 class CreateProductDto {
@@ -81,6 +88,20 @@ class StockDto {
   stock: number;
 }
 
+class ProductListQuery extends PaginationQueryDto {
+  @IsOptional()
+  @IsString()
+  q?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  sellerId?: string;
+}
+
 @ApiTags('products')
 @Controller('products')
 export class ProductsController {
@@ -88,19 +109,15 @@ export class ProductsController {
 
   @Public()
   @Get()
-  list(
-    @Query('q') q?: string,
-    @Query('category') category?: string,
-    @Query('sellerId') sellerId?: string,
-  ) {
-    return this.products.listPublic({ q, category, sellerId });
+  list(@Query() query: ProductListQuery) {
+    return this.products.listPublic(query);
   }
 
   @ApiBearerAuth()
   @Get('mine')
   @Roles(UserRole.SELLER)
-  mine(@CurrentUser() user: AuthUser) {
-    return this.products.listMine(user.sellerId);
+  mine(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.products.listMine(user.sellerId, query.page, query.limit);
   }
 
   @Public()
@@ -136,6 +153,44 @@ export class ProductsController {
     @Body() dto: StockDto,
   ) {
     return this.products.adjustStock(user, id, dto.stock);
+  }
+
+  @ApiBearerAuth()
+  @Post(':id/images')
+  @Roles(UserRole.SELLER, UserRole.ADMIN)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        files: { type: 'array', items: { type: 'string', format: 'binary' } },
+      },
+    },
+  })
+  @UseInterceptors(
+    FilesInterceptor('files', 5, {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (_req, file, cb) => {
+          cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`);
+        },
+      }),
+      limits: { fileSize: 5 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          return cb(new Error('Only image uploads are allowed'), false);
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  uploadImages(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    const urls = (files || []).map((f) => `/uploads/${f.filename}`);
+    return this.products.addImages(user, id, urls);
   }
 
   @ApiBearerAuth()

@@ -25,6 +25,7 @@ async function seed() {
     name: 'Admin',
     passwordHash: await bcrypt.hash('Admin123!', 10),
     role: UserRole.ADMIN,
+    emailVerified: true,
   });
 
   const sellerUser1 = await users.create({
@@ -32,6 +33,7 @@ async function seed() {
     name: 'Seller One',
     passwordHash: await bcrypt.hash('Seller123!', 10),
     role: UserRole.SELLER,
+    emailVerified: true,
   });
   const seller1 = await sellers.create({
     userId: sellerUser1._id,
@@ -47,6 +49,7 @@ async function seed() {
     name: 'Seller Two',
     passwordHash: await bcrypt.hash('Seller123!', 10),
     role: UserRole.SELLER,
+    emailVerified: true,
   });
   const seller2 = await sellers.create({
     userId: sellerUser2._id,
@@ -62,6 +65,7 @@ async function seed() {
     name: 'Customer',
     passwordHash: await bcrypt.hash('Customer123!', 10),
     role: UserRole.CUSTOMER,
+    emailVerified: true,
     addresses: [
       {
         label: 'Home',

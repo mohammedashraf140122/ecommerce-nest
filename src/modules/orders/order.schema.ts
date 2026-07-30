@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 import {
+  OrderItemStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -24,6 +25,13 @@ export class OrderItem {
 
   @Prop({ required: true, min: 0 })
   unitPrice: number;
+
+  @Prop({
+    required: true,
+    enum: OrderItemStatus,
+    default: OrderItemStatus.PENDING,
+  })
+  status: OrderItemStatus;
 }
 
 @Schema({ timestamps: true })
@@ -48,10 +56,10 @@ export class Order {
 
   @Prop({
     type: {
-      line1: String,
-      city: String,
-      country: String,
-      phone: String,
+      line1: { type: String },
+      city: { type: String },
+      country: { type: String },
+      phone: { type: String },
     },
     required: true,
   })
@@ -67,3 +75,5 @@ export class Order {
 }
 
 export const OrderSchema = SchemaFactory.createForClass(Order);
+OrderSchema.index({ customerId: 1, createdAt: -1 });
+OrderSchema.index({ 'items.sellerId': 1, createdAt: -1 });

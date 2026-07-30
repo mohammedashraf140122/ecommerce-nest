@@ -1,0 +1,647 @@
+﻿{
+  "info": {
+    "name": "Ecommerce API",
+    "description": "Full multi-seller NestJS ecommerce API collection.\n\nFlow: Login roles → Products → Cart → Checkout → Seller item status → Payments → Notifications.\nSeed accounts: admin@ecommerce.local / Admin123! | seller1@ecommerce.local / Seller123! | customer@ecommerce.local / Customer123!",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "adminToken", "value": "" },
+    { "key": "adminRefresh", "value": "" },
+    { "key": "sellerToken", "value": "" },
+    { "key": "sellerRefresh", "value": "" },
+    { "key": "sellerId", "value": "" },
+    { "key": "seller2Token", "value": "" },
+    { "key": "customerToken", "value": "" },
+    { "key": "customerRefresh", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "productId2", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "paymentId", "value": "" },
+    { "key": "notificationId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "pendingSellerId", "value": "" },
+    { "key": "resetToken", "value": "" },
+    { "key": "verifyToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('health ok', () => pm.response.to.have.status(200));", "pm.test('mongo up', () => pm.expect(pm.response.json().mongo).to.eql('up'));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"newcustomer_{{$timestamp}}@ecommerce.local\",\n  \"name\": \"New Customer\",\n  \"password\": \"Customer123!\"\n}" },
+            "url": "{{baseUrl}}/auth/register/customer"
+          }
+        },
+        {
+          "name": "Register Seller",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d.user && d.user.sellerId) pm.collectionVariables.set('pendingSellerId', d.user.sellerId);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"newseller_{{$timestamp}}@ecommerce.local\",\n  \"name\": \"New Seller\",\n  \"password\": \"Seller123!\",\n  \"storeName\": \"My New Store\",\n  \"description\": \"Pending approval\"\n}" },
+            "url": "{{baseUrl}}/auth/register/seller"
+          }
+        },
+        {
+          "name": "Login Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('admin login', () => pm.response.to.have.status(201));", "const d = pm.response.json();", "pm.collectionVariables.set('adminToken', d.accessToken || '');", "pm.collectionVariables.set('adminRefresh', d.refreshToken || '');", "pm.expect(d.user.role).to.eql('ADMIN');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@ecommerce.local\",\n  \"password\": \"Admin123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Seller 1",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('seller login', () => pm.response.to.have.status(201));", "const d = pm.response.json();", "pm.collectionVariables.set('sellerToken', d.accessToken || '');", "pm.collectionVariables.set('sellerRefresh', d.refreshToken || '');", "pm.collectionVariables.set('sellerId', (d.user && d.user.sellerId) || '');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"seller1@ecommerce.local\",\n  \"password\": \"Seller123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Seller 2",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "pm.collectionVariables.set('seller2Token', d.accessToken || '');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"seller2@ecommerce.local\",\n  \"password\": \"Seller123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Customer",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('customer login', () => pm.response.to.have.status(201));", "const d = pm.response.json();", "pm.collectionVariables.set('customerToken', d.accessToken || '');", "pm.collectionVariables.set('customerRefresh', d.refreshToken || '');", "if (d.user && d.user.id) pm.collectionVariables.set('userId', d.user.id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@ecommerce.local\",\n  \"password\": \"Customer123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Refresh Token (Customer)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d.accessToken) pm.collectionVariables.set('customerToken', d.accessToken);", "if (d.refreshToken) pm.collectionVariables.set('customerRefresh', d.refreshToken);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{customerRefresh}}\"\n}" },
+            "url": "{{baseUrl}}/auth/refresh"
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@ecommerce.local\"\n}" },
+            "url": "{{baseUrl}}/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Customer123!\"\n}" },
+            "url": "{{baseUrl}}/auth/reset-password"
+          }
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}" },
+            "url": "{{baseUrl}}/auth/verify-email"
+          }
+        },
+        {
+          "name": "Logout (Customer)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Users",
+      "item": [
+        {
+          "name": "Get Me (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "Register FCM Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"token\": \"test-fcm-device-token-1234567890\"\n}" },
+            "url": "{{baseUrl}}/users/me/fcm-token"
+          }
+        },
+        {
+          "name": "Add Address",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"label\": \"Home\",\n  \"line1\": \"123 Main Street\",\n  \"city\": \"Cairo\",\n  \"country\": \"EG\",\n  \"phone\": \"01000000000\",\n  \"isDefault\": true\n}" },
+            "url": "{{baseUrl}}/users/me/addresses"
+          }
+        },
+        {
+          "name": "List Users (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["const arr = pm.response.json();", "if (Array.isArray(arr) && arr.length) {", "  const customer = arr.find(u => u.role === 'CUSTOMER') || arr[0];", "  if (customer && customer._id) pm.collectionVariables.set('userId', customer._id);", "}"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "Set User Active (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}/active"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Sellers",
+      "item": [
+        {
+          "name": "Get My Seller Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "url": "{{baseUrl}}/sellers/me"
+          }
+        },
+        {
+          "name": "List Sellers Pending (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["const arr = pm.response.json();", "if (Array.isArray(arr)) {", "  const pending = arr.find(s => s.status === 'PENDING');", "  if (pending && pending._id) pm.collectionVariables.set('pendingSellerId', pending._id);", "}"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/sellers?status=PENDING", "host": ["{{baseUrl}}"], "path": ["sellers"], "query": [{ "key": "status", "value": "PENDING" }] }
+          }
+        },
+        {
+          "name": "Approve Seller (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/sellers/{{pendingSellerId}}/approve"
+          }
+        },
+        {
+          "name": "Suspend Seller (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/sellers/{{pendingSellerId}}/suspend"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Products",
+      "item": [
+        {
+          "name": "List Products (Public)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('paginated products', () => {", "  const res = pm.response.json();", "  pm.expect(res).to.have.property('data');", "  pm.expect(res).to.have.property('meta');", "  if (res.data[0]) pm.collectionVariables.set('productId', res.data[0]._id);", "  if (res.data[1]) pm.collectionVariables.set('productId2', res.data[1]._id);", "});"] } }],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/products?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["products"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }, { "key": "category", "value": "", "disabled": true }, { "key": "q", "value": "", "disabled": true }, { "key": "sellerId", "value": "{{sellerId}}", "disabled": true }] }
+          }
+        },
+        {
+          "name": "Get Product By Id",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/products/{{productId}}" }
+        },
+        {
+          "name": "My Products (Seller)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "url": { "raw": "{{baseUrl}}/products/mine?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["products", "mine"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Create Product (Seller)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d._id) pm.collectionVariables.set('productId', d._id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"New Gadget\",\n  \"description\": \"Seller product\",\n  \"price\": 299,\n  \"stock\": 25,\n  \"category\": \"electronics\",\n  \"images\": []\n}" },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "Update Product (Seller)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Updated Gadget\",\n  \"price\": 279\n}" },
+            "url": "{{baseUrl}}/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Update Stock (Seller)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"stock\": 40\n}" },
+            "url": "{{baseUrl}}/products/{{productId}}/stock"
+          }
+        },
+        {
+          "name": "Upload Product Images (Seller)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "files", "type": "file", "src": [], "description": "Select 1-5 image files" }
+              ]
+            },
+            "url": "{{baseUrl}}/products/{{productId}}/images"
+          }
+        },
+        {
+          "name": "Delete Product Soft (Seller)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "url": "{{baseUrl}}/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Cart",
+      "item": [
+        {
+          "name": "Get Cart",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/cart"
+          }
+        },
+        {
+          "name": "Clear Cart",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/cart"
+          }
+        },
+        {
+          "name": "Add Item To Cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "Add Second Seller Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"productId\": \"{{productId2}}\",\n  \"quantity\": 2\n}" },
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "Update Cart Item Qty",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 2\n}" },
+            "url": "{{baseUrl}}/cart/items/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Orders",
+      "item": [
+        {
+          "name": "Checkout COD",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d.order && d.order._id) pm.collectionVariables.set('orderId', d.order._id);", "if (d.payment && d.payment._id) pm.collectionVariables.set('paymentId', d.payment._id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"COD\",\n  \"shippingAddress\": {\n    \"line1\": \"123 Main Street\",\n    \"city\": \"Cairo\",\n    \"country\": \"EG\",\n    \"phone\": \"01000000000\"\n  }\n}" },
+            "url": "{{baseUrl}}/orders/checkout"
+          }
+        },
+        {
+          "name": "Checkout ONLINE",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d.order && d.order._id) pm.collectionVariables.set('orderId', d.order._id);", "if (d.payment && d.payment._id) pm.collectionVariables.set('paymentId', d.payment._id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"ONLINE\",\n  \"shippingAddress\": {\n    \"line1\": \"123 Main Street\",\n    \"city\": \"Cairo\",\n    \"country\": \"EG\",\n    \"phone\": \"01000000000\"\n  }\n}" },
+            "url": "{{baseUrl}}/orders/checkout"
+          }
+        },
+        {
+          "name": "My Orders (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": { "raw": "{{baseUrl}}/orders/me?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["orders", "me"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Seller Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "url": { "raw": "{{baseUrl}}/orders/seller?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["orders", "seller"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "All Orders (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/orders?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["orders"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Get Order By Id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "Update Order Status (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PROCESSING\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
+          }
+        },
+        {
+          "name": "Update Seller Items Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/items/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Payments",
+      "item": [
+        {
+          "name": "My Payments (Customer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": { "raw": "{{baseUrl}}/payments/me?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["payments", "me"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "All Payments (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json();", "const arr = res.data || res;", "if (Array.isArray(arr) && arr[0] && arr[0]._id) pm.collectionVariables.set('paymentId', arr[0]._id);"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/payments?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["payments"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Get Payment By Id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/payments/{{paymentId}}"
+          }
+        },
+        {
+          "name": "Mark Payment Paid (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/payments/{{paymentId}}/mark-paid"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Notifications",
+      "item": [
+        {
+          "name": "My Notifications (Customer)",
+          "event": [{ "listen": "test", "script": { "exec": ["const arr = pm.response.json();", "if (Array.isArray(arr) && arr[0] && arr[0]._id) pm.collectionVariables.set('notificationId', arr[0]._id);"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/notifications/me"
+          }
+        },
+        {
+          "name": "My Notifications (Seller)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{sellerToken}}" }],
+            "url": "{{baseUrl}}/notifications/me"
+          }
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/notifications/{{notificationId}}/read"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Full Flow",
+      "description": "Run in order after npm run seed",
+      "item": [
+        {
+          "name": "A. Login Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "pm.collectionVariables.set('adminToken', d.accessToken || '');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@ecommerce.local\",\n  \"password\": \"Admin123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "B. Login Seller",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "pm.collectionVariables.set('sellerToken', d.accessToken || '');", "pm.collectionVariables.set('sellerId', (d.user && d.user.sellerId) || '');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"seller1@ecommerce.local\",\n  \"password\": \"Seller123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "C. Login Customer",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "pm.collectionVariables.set('customerToken', d.accessToken || '');"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@ecommerce.local\",\n  \"password\": \"Customer123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "D. List Products",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json();", "const arr = res.data || [];", "if (arr[0]) pm.collectionVariables.set('productId', arr[0]._id);", "if (arr[1]) pm.collectionVariables.set('productId2', arr[1]._id);"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/products?page=1&limit=20" }
+        },
+        {
+          "name": "E. Clear Cart",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/cart"
+          }
+        },
+        {
+          "name": "F. Add Product 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "G. Add Product 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"productId\": \"{{productId2}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "H. Checkout ONLINE",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json();", "if (d.order) pm.collectionVariables.set('orderId', d.order._id);", "if (d.payment) pm.collectionVariables.set('paymentId', d.payment._id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"ONLINE\",\n  \"shippingAddress\": {\n    \"line1\": \"123 Main Street\",\n    \"city\": \"Cairo\",\n    \"country\": \"EG\",\n    \"phone\": \"01000000000\"\n  }\n}" },
+            "url": "{{baseUrl}}/orders/checkout"
+          }
+        },
+        {
+          "name": "I. Seller Ship Items",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/items/status"
+          }
+        },
+        {
+          "name": "J. Customer Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/notifications/me"
+          }
+        }
+      ]
+    }
+  ]
+}

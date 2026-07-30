@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   IsEnum,
@@ -9,7 +9,13 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AuthUser, CurrentUser, Roles } from '../../common/decorators';
-import { OrderStatus, PaymentMethod, UserRole } from '../../common/enums';
+import {
+  OrderItemStatus,
+  OrderStatus,
+  PaymentMethod,
+  UserRole,
+} from '../../common/enums';
+import { PaginationQueryDto } from '../../common/pagination';
 import { OrdersService } from './orders.service';
 
 class ShippingAddressDto {
@@ -42,6 +48,11 @@ class StatusDto {
   status: OrderStatus;
 }
 
+class ItemStatusDto {
+  @IsEnum(OrderItemStatus)
+  status: OrderItemStatus;
+}
+
 @ApiTags('orders')
 @ApiBearerAuth()
 @Controller('orders')
@@ -56,20 +67,20 @@ export class OrdersController {
 
   @Get('me')
   @Roles(UserRole.CUSTOMER)
-  mine(@CurrentUser() user: AuthUser) {
-    return this.orders.listForCustomer(user.userId);
+  mine(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.orders.listForCustomer(user.userId, query.page, query.limit);
   }
 
   @Get('seller')
   @Roles(UserRole.SELLER)
-  sellerOrders(@CurrentUser() user: AuthUser) {
-    return this.orders.listForSeller(user.sellerId);
+  sellerOrders(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.orders.listForSeller(user.sellerId, query.page, query.limit);
   }
 
   @Get()
   @Roles(UserRole.ADMIN)
-  all() {
-    return this.orders.listAll();
+  all(@Query() query: PaginationQueryDto) {
+    return this.orders.listAll(query.page, query.limit);
   }
 
   @Get(':id')
@@ -79,12 +90,22 @@ export class OrdersController {
   }
 
   @Patch(':id/status')
-  @Roles(UserRole.ADMIN, UserRole.SELLER)
+  @Roles(UserRole.ADMIN)
   status(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: StatusDto,
   ) {
     return this.orders.updateStatus(user, id, dto.status);
+  }
+
+  @Patch(':id/items/status')
+  @Roles(UserRole.SELLER)
+  itemStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ItemStatusDto,
+  ) {
+    return this.orders.updateSellerItemsStatus(user, id, dto.status);
   }
 }
